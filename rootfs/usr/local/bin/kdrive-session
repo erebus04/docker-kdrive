@@ -1,0 +1,64 @@
+#!/bin/bash
+# Läuft als normaler Benutzer: X-Server mit VNC, noVNC davor, dann die Sitzung.
+set -uo pipefail
+
+export HOME=/config
+export USER="$(id -un 2>/dev/null || echo kdrive)"
+export XDG_CONFIG_HOME="$HOME/.config"
+export XDG_DATA_HOME="$HOME/.local/share"
+export XDG_CACHE_HOME="$HOME/.cache"
+export XDG_RUNTIME_DIR="/tmp/runtime-$(id -u)"
+export DISPLAY=:1
+mkdir -p "$XDG_CONFIG_HOME" "$XDG_DATA_HOME/applications" "$XDG_CACHE_HOME" "$HOME/app" "$HOME/.vnc"
+mkdir -p -m 700 "$XDG_RUNTIME_DIR"
+cd "$HOME"
+
+# --- VNC-Passwort -------------------------------------------------------------
+# VNC wertet nur die ersten 8 Zeichen aus. Ohne VNC_PASSWORD wird einmalig eines erzeugt.
+pw_file="$HOME/.vnc/passwort.txt"
+if [[ -n "${VNC_PASSWORD:-}" ]]; then
+    pw="$VNC_PASSWORD"
+    rm -f "$pw_file"
+else
+    if [[ ! -s "$pw_file" ]]; then
+        (umask 077; LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 8 >"$pw_file")
+    fi
+    pw="$(cat "$pw_file")"
+    echo "=================================================================="
+    echo " Kein VNC_PASSWORD gesetzt. Erzeugtes Passwort für die Oberfläche:"
+    echo "   $pw"
+    echo " (liegt auch in /config/.vnc/passwort.txt)"
+    echo "=================================================================="
+fi
+if (( ${#pw} > 8 )); then
+    echo "Hinweis: VNC nutzt nur die ersten 8 Zeichen des Passworts."
+fi
+vncpasswd_bin="$(command -v tigervncpasswd || command -v vncpasswd || true)"
+if [[ -z "$vncpasswd_bin" ]]; then
+    echo "FEHLER: vncpasswd fehlt im Image." >&2
+    exit 1
+fi
+(umask 077; printf '%s\n' "$pw" | "$vncpasswd_bin" -f >"$HOME/.vnc/passwd")
+unset pw VNC_PASSWORD
+
+# --- X-Server mit VNC, nur lokal erreichbar ------------------------------------
+Xtigervnc "$DISPLAY" \
+    -geometry "${VNC_RESOLUTION:-1280x800}" -depth 24 \
+    -rfbport 5901 -localhost \
+    -SecurityTypes VncAuth -rfbauth "$HOME/.vnc/passwd" \
+    -AlwaysShared -desktop kDrive &
+xvnc_pid=$!
+
+for _ in $(seq 1 50); do
+    [[ -S /tmp/.X11-unix/X1 ]] && break
+    sleep 0.2
+done
+if ! kill -0 "$xvnc_pid" 2>/dev/null || [[ ! -S /tmp/.X11-unix/X1 ]]; then
+    echo "FEHLER: Der X-Server ist nicht gestartet." >&2
+    exit 1
+fi
+
+# --- noVNC: der einzige Port nach außen ----------------------------------------
+websockify --web /usr/share/novnc 6901 127.0.0.1:5901 &
+
+exec dbus-run-session -- /usr/local/bin/kdrive-desktop

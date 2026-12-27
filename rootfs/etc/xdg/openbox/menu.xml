@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<openbox_menu xmlns="http://openbox.org/3.4/menu">
+  <menu id="root-menu" label="kDrive">
+    <item label="kDrive-Fenster öffnen">
+      <action name="Execute"><command>/usr/local/bin/kdrive-app fenster</command></action>
+    </item>
+    <item label="kDrive-Einstellungen">
+      <action name="Execute"><command>/usr/local/bin/kdrive-app einstellungen</command></action>
+    </item>
+    <separator />
+    <item label="Firefox">
+      <action name="Execute"><command>firefox-esr</command></action>
+    </item>
+    <item label="Terminal">
+      <action name="Execute"><command>xterm</command></action>
+    </item>
+  </menu>
+</openbox_menu>

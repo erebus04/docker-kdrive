@@ -1,0 +1,182 @@
+#!/bin/bash
+# kdrive-app start|fenster|einstellungen
+# Lädt die kDrive-App bei Bedarf von Infomaniak, hält sie aktuell und startet sie.
+set -uo pipefail
+
+app_dir="$HOME/app"
+latest_url="https://www.infomaniak.com/drive/latest"
+
+# Merker für die Überwachung: nach einem Fehler wartet sie länger bis zum nächsten Versuch.
+fehler_merker="/tmp/kdrive-app-fehler"
+
+meldung() {
+    echo "kDrive: $*"
+}
+
+fehler() {
+    echo "kDrive FEHLER: $*" >&2
+    : >"$fehler_merker"
+    if [[ -n "${DISPLAY:-}" ]] && command -v xmessage >/dev/null && ! pgrep -x xmessage >/dev/null; then
+        xmessage -center "kDrive: $*" &
+    fi
+}
+
+architektur() {
+    case "$(uname -m)" in
+        x86_64) echo amd64 ;;
+        aarch64) echo arm64 ;;
+        *) echo "" ;;
+    esac
+}
+
+# Neueste vorhandene AppImage in /config/app, oder nichts.
+vorhandene_app() {
+    ls -1 "$app_dir"/kDrive*.AppImage 2>/dev/null | sort -V | tail -n 1
+}
+
+# Nur https-Adressen von Infomaniaks Download-Server, die auf .AppImage enden.
+adresse_gueltig() {
+    [[ "$1" =~ ^https://download\.storage\.infomaniak\.com/[A-Za-z0-9._/-]+\.AppImage$ && "$1" != *..* ]]
+}
+
+# Adresse der aktuellen Version laut Infomaniak, oder nichts.
+aktuelle_adresse() {
+    curl --fail --silent --location --proto '=https' --max-time 30 "$latest_url" 2>/dev/null \
+        | python3 -c '
+import json, sys
+try:
+    d = json.load(sys.stdin)
+except ValueError:
+    d = None
+v = d.get("linux-" + sys.argv[1]) if isinstance(d, dict) else None
+u = v.get("downloadurl") if isinstance(v, dict) else None
+print(u if isinstance(u, str) else "")
+' "$1" 2>/dev/null
+}
+
+# app_laden ADRESSE: lädt die AppImage, prüft sie gegen Infomaniaks Prüfsumme und legt sie ab.
+app_laden() {
+    local url="$1" name sum soll ist
+    name="${url##*/}"
+    meldung "Lade $name ..."
+    if ! curl --fail --silent --show-error --location --proto '=https' \
+            --connect-timeout 30 --speed-limit 1024 --speed-time 60 \
+            -o "$app_dir/.$name.part" "$url"; then
+        rm -f "$app_dir/.$name.part"
+        meldung "Download von $url fehlgeschlagen."
+        return 1
+    fi
+
+    sum="$(curl --fail --silent --location --proto '=https' --max-time 30 "$url.sha256" 2>/dev/null)" || sum=""
+    soll="$(awk 'NR==1 {print tolower($1)}' <<<"$sum")"
+    ist="$(sha256sum "$app_dir/.$name.part" | awk '{print $1}')"
+    if [[ ! "$soll" =~ ^[0-9a-f]{64}$ ]]; then
+        rm -f "$app_dir/.$name.part"
+        meldung "Infomaniak liefert keine Prüfsumme zu $name. Die Datei wurde verworfen."
+        return 1
+    fi
+    if [[ "$soll" != "$ist" ]]; then
+        rm -f "$app_dir/.$name.part"
+        meldung "Die Prüfsumme von $name stimmt nicht. Die Datei wurde verworfen."
+        return 1
+    fi
+
+    chmod 755 "$app_dir/.$name.part"
+    mv -f "$app_dir/.$name.part" "$app_dir/$name"
+    meldung "$name geladen und geprüft."
+}
+
+# Sorgt dafür, dass eine AppImage da ist, und holt beim Start eine neuere, wenn es eine gibt.
+app_bereitstellen() {
+    local arch vorhanden url name neueste
+    arch="$(architektur)"
+    if [[ -z "$arch" ]]; then
+        fehler "Diese Prozessor-Architektur wird von kDrive nicht unterstützt."
+        return 1
+    fi
+    vorhanden="$(vorhandene_app)"
+
+    if [[ -n "${KDRIVE_URL:-}" ]]; then
+        # Feste Version: genau diese Datei, keine automatische Aktualisierung.
+        url="$KDRIVE_URL"
+        if ! adresse_gueltig "$url"; then
+            fehler "KDRIVE_URL ist keine gültige Adresse von download.storage.infomaniak.com: $url"
+            return 1
+        fi
+        name="${url##*/}"
+        if [[ ! -f "$app_dir/$name" ]]; then
+            if ! app_laden "$url" && [[ -z "$vorhanden" ]]; then
+                fehler "Die in KDRIVE_URL genannte Version ließ sich nicht laden."
+                return 1
+            fi
+        fi
+        return 0
+    fi
+
+    if [[ -n "$vorhanden" && "${KDRIVE_AUTO_UPDATE:-1}" != "1" ]]; then
+        return 0
+    fi
+
+    url="$(aktuelle_adresse "$arch")"
+    if ! adresse_gueltig "$url"; then
+        if [[ -n "$vorhanden" ]]; then
+            meldung "Aktuelle Version nicht abrufbar, starte die vorhandene."
+            return 0
+        fi
+        fehler "Keine Download-Adresse von Infomaniak erhalten. KDRIVE_URL setzen oder die AppImage von Hand nach /config/app legen."
+        return 1
+    fi
+
+    name="${url##*/}"
+    if [[ -z "$vorhanden" ]]; then
+        if ! app_laden "$url"; then
+            fehler "kDrive ließ sich nicht laden. Näheres steht im Container-Protokoll."
+            return 1
+        fi
+        return 0
+    fi
+
+    # Nur ersetzen, wenn die angebotene Version neuer ist als die vorhandene.
+    neueste="$(printf '%s\n%s\n' "${vorhanden##*/}" "$name" | sort -V | tail -n 1)"
+    if [[ "$name" != "${vorhanden##*/}" && "$neueste" == "$name" ]]; then
+        meldung "Neue Version gefunden: $name (bisher ${vorhanden##*/})."
+        if app_laden "$url"; then
+            rm -f "$vorhanden"
+        else
+            meldung "Aktualisierung fehlgeschlagen, starte die vorhandene Version."
+        fi
+    fi
+    return 0
+}
+
+mkdir -p "$app_dir"
+
+case "${1:-start}" in
+    start) app_bereitstellen || exit 1 ;;
+esac
+
+app="$(vorhandene_app)"
+if [[ -n "${KDRIVE_URL:-}" && -f "$app_dir/${KDRIVE_URL##*/}" ]]; then
+    app="$app_dir/${KDRIVE_URL##*/}"
+fi
+if [[ -z "$app" ]]; then
+    fehler "Keine kDrive-AppImage in /config/app."
+    exit 1
+fi
+chmod u+x "$app" 2>/dev/null
+
+# Ohne FUSE starten: die AppImage entpackt sich selbst nach /tmp. Das spart die
+# Rechte SYS_ADMIN und /dev/fuse.
+export APPIMAGE_EXTRACT_AND_RUN=1
+# Der Container hat einen X-Server, kein Wayland.
+export QT_QPA_PLATFORM=xcb
+# Nur für kDrive 3.x: Dessen eingebautes Anmeldefenster braucht sonst Benutzer-Namensräume
+# und eine Grafikkarte, die es im Container nicht gibt.
+export QTWEBENGINE_DISABLE_SANDBOX=1
+export QTWEBENGINE_CHROMIUM_FLAGS="--disable-gpu"
+
+case "${1:-start}" in
+    fenster) exec "$app" --synthesis ;;
+    einstellungen) exec "$app" --settings ;;
+    *) exec "$app" ;;
+esac

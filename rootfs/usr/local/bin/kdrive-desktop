@@ -1,0 +1,48 @@
+#!/bin/bash
+# Läuft innerhalb der D-Bus-Sitzung: Schlüsselbund, Fenstermanager, kDrive.
+set -uo pipefail
+
+# --- Schlüsselbund ohne Rückfrage entsperren ------------------------------------
+# kDrive legt die Anmeldung im Schlüsselbund ab. Das Passwort dafür wird einmalig erzeugt
+# und liegt neben dem Schlüsselbund in /config: Es erspart nur die Rückfrage bei jedem
+# Start, es schützt die Anmeldung nicht vor jemandem, der /config lesen kann.
+kr_file="$HOME/.local/share/keyrings/.passwort"
+mkdir -p -m 700 "$HOME/.local/share/keyrings"
+if [[ ! -s "$kr_file" ]]; then
+    (umask 077; LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 32 >"$kr_file")
+fi
+eval "$(gnome-keyring-daemon --unlock --components=secrets <"$kr_file" 2>/dev/null)"
+eval "$(gnome-keyring-daemon --start --components=secrets 2>/dev/null)"
+export GNOME_KEYRING_CONTROL
+
+# --- Oberfläche ------------------------------------------------------------------
+xsetroot -solid '#20242c' 2>/dev/null
+openbox &
+tint2 >/dev/null 2>&1 &
+
+# Firefox ist der Browser für die Anmeldung bei Infomaniak.
+export BROWSER=firefox-esr
+xdg-settings set default-web-browser firefox-esr.desktop 2>/dev/null
+
+# --- kDrive überwachen -----------------------------------------------------------
+# Nach einem Selbst-Update startet sich kDrive selbst neu; deshalb erst nach zwei
+# Prüfungen im Abstand von 20 Sekunden neu starten.
+misses=2
+while true; do
+    if pgrep -x kDrive >/dev/null; then
+        misses=0
+    else
+        misses=$((misses + 1))
+        if (( misses >= 2 )); then
+            rm -f /tmp/kdrive-app-fehler
+            /usr/local/bin/kdrive-app start &
+            misses=0
+            sleep 40
+            # Download oder Start fehlgeschlagen: erst in fünf Minuten wieder versuchen.
+            if [[ -e /tmp/kdrive-app-fehler ]]; then
+                sleep 300
+            fi
+        fi
+    fi
+    sleep 20
+done
