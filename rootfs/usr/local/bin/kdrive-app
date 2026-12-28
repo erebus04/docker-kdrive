@@ -1,6 +1,9 @@
 #!/bin/bash
-# kdrive-app start|fenster|einstellungen
-# Lädt die kDrive-App bei Bedarf von Infomaniak, hält sie aktuell und startet sie.
+# kdrive-app start            App bei Bedarf laden oder aktualisieren, dann starten
+# kdrive-app fenster          Fenster der laufenden App öffnen
+# kdrive-app einstellungen    Einstellungen der laufenden App öffnen
+# kdrive-app ...              alles andere geht unverändert an die App, etwa der
+#                             Anmelde-Link kdrive://..., den der Browser übergibt
 set -uo pipefail
 
 app_dir="$HOME/app"
@@ -177,7 +180,7 @@ app_entpacken() {
 
 mkdir -p "$app_dir"
 
-case "${1:-start}" in
+case "${1:-}" in
     start) app_bereitstellen || exit 1 ;;
 esac
 
@@ -200,7 +203,10 @@ if [[ -z "$appdir" || ! -x "$appdir/AppRun" ]]; then
     fehler "Die kDrive-AppImage ließ sich nicht entpacken: ${app##*/}"
     exit 1
 fi
-export APPIMAGE="$app"
+# kDrive trägt den Pfad aus APPIMAGE als Programm für den Anmelde-Link kdrive://... ein.
+# Die AppImage selbst lässt sich ohne FUSE nicht starten, deshalb zeigt APPIMAGE auf
+# dieses Skript: Es reicht den Link an die entpackte App weiter.
+export APPIMAGE="/usr/local/bin/kdrive-app"
 export APPDIR="$appdir"
 export OWD="$PWD"
 export ARGV0="$app"
@@ -213,8 +219,9 @@ export QT_QPA_PLATFORM=xcb
 export QTWEBENGINE_DISABLE_SANDBOX=1
 export QTWEBENGINE_CHROMIUM_FLAGS="--disable-gpu"
 
-case "${1:-start}" in
+case "${1:-}" in
+    start) exec "$appdir/AppRun" ;;
     fenster) exec "$appdir/AppRun" --synthesis ;;
     einstellungen) exec "$appdir/AppRun" --settings ;;
-    *) exec "$appdir/AppRun" ;;
+    *) exec "$appdir/AppRun" "$@" ;;
 esac

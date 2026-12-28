@@ -23,8 +23,10 @@ if [[ "$(stat -c '%u:%g' /config)" != "$PUID:$PGID" ]]; then
     chown -R "$PUID:$PGID" /config
 fi
 
-# Altlasten eines früheren Laufs: sonst startet der X-Server nicht.
+# Altlasten eines früheren Laufs: sonst startet der X-Server nicht, und der
+# Schlüsselbund-Dienst stolpert über einen verwaisten Socket.
 rm -f /tmp/.X1-lock /tmp/.X11-unix/X1
+rm -rf "/tmp/runtime-$PUID"
 mkdir -p /tmp/.X11-unix
 chown root:root /tmp/.X11-unix
 chmod 1777 /tmp/.X11-unix

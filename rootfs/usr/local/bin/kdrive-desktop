@@ -24,8 +24,7 @@ if [[ ! -e "$kr_dir/.ohne-passwort" ]]; then
         : >"$kr_dir/.ohne-passwort"
     )
 fi
-eval "$(gnome-keyring-daemon --start --components=secrets 2>/dev/null)"
-export GNOME_KEYRING_CONTROL
+# Den Schlüsselbund-Dienst startet D-Bus selbst, sobald kDrive ihn anfragt.
 
 # --- Oberfläche ------------------------------------------------------------------
 xsetroot -solid '#20242c' 2>/dev/null
