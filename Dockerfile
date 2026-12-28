@@ -10,7 +10,7 @@ RUN apt-get update \
       ca-certificates curl gosu tini procps locales tzdata python3 \
       dbus dbus-x11 gnome-keyring libsecret-1-0 libsecret-tools \
       tigervnc-standalone-server tigervnc-tools novnc websockify \
-      openbox tint2 xterm x11-xserver-utils x11-utils xdg-utils desktop-file-utils \
+      openbox tint2 picom hsetroot xterm x11-xserver-utils x11-utils xdg-utils desktop-file-utils \
       firefox-esr \
       fonts-dejavu-core fonts-liberation2 \
       libgl1 libegl1 libopengl0 libgl1-mesa-dri libgbm1 \
@@ -33,7 +33,8 @@ ENV PUID=500 \
     VNC_RESOLUTION=1280x800 \
     VNC_PASSWORD="" \
     KDRIVE_URL="" \
-    KDRIVE_AUTO_UPDATE=1
+    KDRIVE_AUTO_UPDATE=1 \
+    KDRIVE_COMPOSITOR=1
 
 VOLUME /config
 EXPOSE 6901

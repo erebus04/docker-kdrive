@@ -44,6 +44,7 @@ Ein Rechtsklick auf den Hintergrund öffnet ein Menü: kDrive-Fenster, Einstellu
 | `VNC_RESOLUTION` | 1280x800 | Größe der Oberfläche beim Start. |
 | `KDRIVE_URL` | leer | Feste kDrive-Version: Adresse einer AppImage auf `download.storage.infomaniak.com`. Leer heißt: die Version, die Infomaniak als aktuell meldet. |
 | `KDRIVE_AUTO_UPDATE` | 1 | Bei jedem Start des Containers nach einer neueren Version sehen. `0` schaltet das ab. |
+| `KDRIVE_COMPOSITOR` | 1 | Compositor für die Fensterränder. `0` schaltet ihn ab, falls die Oberfläche schwarz bleibt; die kDrive-Fenster haben dann einen schwarzen Rand. |
 | `LANG` | de_DE.UTF-8 | Sprache der Oberfläche. |
 
 ## Ordner
@@ -70,6 +71,7 @@ Ein Rechtsklick auf den Hintergrund öffnet ein Menü: kDrive-Fenster, Einstellu
 
 ## Stand
 
-Geprüft sind die Startskripte: Sitzung, Passwortschutz, Schlüsselbund ohne Rückfrage, automatischer
-Neustart sowie Laden, Prüfen, Entpacken und Aktualisieren der App gegen einen nachgestellten Server.
-Das Image baut auf GitHub. Der Lauf der echten kDrive-App samt Anmeldung wird gerade erprobt.
+Im Einsatz erprobt mit kDrive 3.8.9.2: Anmeldung über Firefox im Container, Abgleich in beide
+Richtungen, Neustart des Containers ohne erneute Anmeldung. Die Startskripte sind zusätzlich
+gegen einen nachgestellten Server geprüft (Laden, Prüfen, Entpacken, Aktualisieren der App).
+kDrive 4 ist vorbereitet, aber noch nicht erprobt.

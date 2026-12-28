@@ -44,8 +44,13 @@ fi
 trap 'schluesselbund_kopieren "$kr_lokal" "$kr_sicherung"; exit 0' TERM INT
 
 # --- Oberfläche ------------------------------------------------------------------
-xsetroot -solid '#20242c' 2>/dev/null
+# Der Hintergrund wird als Bild gesetzt (hsetroot), damit der Compositor ihn kennt.
+hsetroot -solid '#20242c' >/dev/null 2>&1 || xsetroot -solid '#20242c' 2>/dev/null
 openbox &
+# Die kDrive-Fenster haben einen durchsichtigen Rand; ohne Compositor wäre er schwarz.
+if [[ "${KDRIVE_COMPOSITOR:-1}" == "1" ]]; then
+    picom --config /etc/xdg/picom.conf >/dev/null 2>&1 &
+fi
 tint2 >/dev/null 2>&1 &
 
 # Firefox ist der Browser für die Anmeldung bei Infomaniak.
