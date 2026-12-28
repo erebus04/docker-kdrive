@@ -54,20 +54,22 @@ Ein Rechtsklick auf den Hintergrund öffnet ein Menü: kDrive-Fenster, Einstellu
 
 ## Was man wissen sollte
 
-- **Schlüsselbund:** kDrive legt die Anmeldung im Gnome-Schlüsselbund ab. Der Container entsperrt ihn
-  beim Start selbst, mit einem einmalig erzeugten Passwort, das neben dem Schlüsselbund in `/config`
-  liegt. Wer `/config` lesen kann, kommt damit an die Anmeldung. Den Ordner entsprechend schützen.
+- **Schlüsselbund:** kDrive legt die Anmeldung im Gnome-Schlüsselbund ab. Damit beim Start niemand
+  ein Passwort eintippen muss, hat der Schlüsselbund im Container keines; sein Inhalt liegt
+  unverschlüsselt in `/config`. Wer `/config` lesen kann, kommt damit an die Anmeldung. Den Ordner
+  entsprechend schützen. Ein älterer Schlüsselbund mit Passwort wird beim Start nach
+  `/config/.local/share/keyrings.alt-…` verschoben.
 - **Oberfläche:** Die Verbindung zur Oberfläche ist nicht verschlüsselt und nur durch das
   VNC-Passwort geschützt. Den Port nicht ins Internet freigeben; von außen über VPN zugreifen.
 - **Viele Dateien:** kDrive überwacht den Ordner über inotify. Bei sehr großen Ordnern muss auf dem
   Server `fs.inotify.max_user_watches` hoch genug sein.
-- **Start ohne FUSE:** Die AppImage entpackt sich bei jedem Start nach `/tmp`. Das dauert ein paar
-  Sekunden und spart die Sonderrechte.
+- **Start ohne FUSE:** Die AppImage wird beim ersten Start des Containers einmal nach `/tmp`
+  entpackt und von dort gestartet. Das spart die Sonderrechte.
 - **kDrive von Hand tauschen:** Eine AppImage in `/config/app` ablegen; es wird die mit der höchsten
   Versionsnummer gestartet.
 
 ## Stand
 
-Geprüft sind die Startskripte: Sitzung, Passwortschutz, Schlüsselbund, automatischer Neustart sowie
-Laden, Prüfen und Aktualisieren der App gegen einen nachgestellten Server. Noch nicht geprüft sind
-der Bau des Images und der Lauf der echten kDrive-App darin.
+Geprüft sind die Startskripte: Sitzung, Passwortschutz, Schlüsselbund ohne Rückfrage, automatischer
+Neustart sowie Laden, Prüfen, Entpacken und Aktualisieren der App gegen einen nachgestellten Server.
+Das Image baut auf GitHub. Der Lauf der echten kDrive-App samt Anmeldung wird gerade erprobt.

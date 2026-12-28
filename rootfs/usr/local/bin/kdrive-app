@@ -149,6 +149,32 @@ app_bereitstellen() {
     return 0
 }
 
+# app_entpacken DATEI: entpackt die AppImage einmal nach /tmp und gibt den Ordner aus.
+# Laufende kDrive-Prozesse erkennt die Überwachung an diesem Pfad.
+entpack_root="/tmp/kdrive-entpackt"
+
+app_entpacken() {
+    local app="$1" name ziel
+    name="$(basename "$app" .AppImage)"
+    ziel="$entpack_root/$name"
+    mkdir -p "$entpack_root"
+    (
+        flock 9
+        if [[ ! -e "$ziel/.fertig" ]]; then
+            meldung "Entpacke ${app##*/} ..." >&2
+            # Ordner älterer Versionen und halbfertige Reste entfernen.
+            find "$entpack_root" -mindepth 1 -maxdepth 1 -type d -exec rm -rf {} +
+            mkdir -p "$ziel"
+            if (cd "$ziel" && "$app" --appimage-extract >/dev/null 2>&1) && [[ -x "$ziel/squashfs-root/AppRun" ]]; then
+                : >"$ziel/.fertig"
+            fi
+        fi
+    ) 9>"$entpack_root/.sperre"
+    if [[ -e "$ziel/.fertig" ]]; then
+        echo "$ziel/squashfs-root"
+    fi
+}
+
 mkdir -p "$app_dir"
 
 case "${1:-start}" in
@@ -165,9 +191,21 @@ if [[ -z "$app" ]]; then
 fi
 chmod u+x "$app" 2>/dev/null
 
-# Ohne FUSE starten: die AppImage entpackt sich selbst nach /tmp. Das spart die
-# Rechte SYS_ADMIN und /dev/fuse.
-export APPIMAGE_EXTRACT_AND_RUN=1
+# Die AppImage wird einmal entpackt und dann direkt gestartet. Das spart FUSE und die
+# Rechte SYS_ADMIN und /dev/fuse. Das eingebaute "Entpacken und starten" der AppImage
+# taugt hier nicht: Es löscht den entpackten Ordner, sobald ein zweiter Aufruf endet,
+# und nimmt ihn damit dem laufenden kDrive weg.
+appdir="$(app_entpacken "$app")"
+if [[ -z "$appdir" || ! -x "$appdir/AppRun" ]]; then
+    fehler "Die kDrive-AppImage ließ sich nicht entpacken: ${app##*/}"
+    exit 1
+fi
+export APPIMAGE="$app"
+export APPDIR="$appdir"
+export OWD="$PWD"
+export ARGV0="$app"
+unset APPIMAGE_EXTRACT_AND_RUN
+
 # Der Container hat einen X-Server, kein Wayland.
 export QT_QPA_PLATFORM=xcb
 # Nur für kDrive 3.x: Dessen eingebautes Anmeldefenster braucht sonst Benutzer-Namensräume
@@ -176,7 +214,7 @@ export QTWEBENGINE_DISABLE_SANDBOX=1
 export QTWEBENGINE_CHROMIUM_FLAGS="--disable-gpu"
 
 case "${1:-start}" in
-    fenster) exec "$app" --synthesis ;;
-    einstellungen) exec "$app" --settings ;;
-    *) exec "$app" ;;
+    fenster) exec "$appdir/AppRun" --synthesis ;;
+    einstellungen) exec "$appdir/AppRun" --settings ;;
+    *) exec "$appdir/AppRun" ;;
 esac

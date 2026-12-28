@@ -37,6 +37,6 @@ VOLUME /config
 EXPOSE 6901
 
 HEALTHCHECK --interval=60s --timeout=5s --start-period=300s --retries=3 \
-  CMD pgrep -x kDrive >/dev/null || exit 1
+  CMD pgrep -f /tmp/kdrive-entpackt/ >/dev/null || exit 1
 
 ENTRYPOINT ["tini", "-g", "--", "/usr/local/bin/entrypoint.sh"]

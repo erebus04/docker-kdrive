@@ -2,16 +2,28 @@
 # Läuft innerhalb der D-Bus-Sitzung: Schlüsselbund, Fenstermanager, kDrive.
 set -uo pipefail
 
-# --- Schlüsselbund ohne Rückfrage entsperren ------------------------------------
-# kDrive legt die Anmeldung im Schlüsselbund ab. Das Passwort dafür wird einmalig erzeugt
-# und liegt neben dem Schlüsselbund in /config: Es erspart nur die Rückfrage bei jedem
-# Start, es schützt die Anmeldung nicht vor jemandem, der /config lesen kann.
-kr_file="$HOME/.local/share/keyrings/.passwort"
-mkdir -p -m 700 "$HOME/.local/share/keyrings"
-if [[ ! -s "$kr_file" ]]; then
-    (umask 077; LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 32 >"$kr_file")
+# --- Schlüsselbund ohne Rückfrage ---------------------------------------------------
+# kDrive legt die Anmeldung im Schlüsselbund ab. Damit beim Start niemand ein Passwort
+# eintippen muss, bekommt der Container einen Schlüsselbund ohne Passwort. Sein Inhalt
+# liegt damit unverschlüsselt in /config: Wer /config lesen kann, kommt an die Anmeldung.
+kr_dir="$HOME/.local/share/keyrings"
+mkdir -p "$kr_dir"
+chmod 700 "$kr_dir"
+if [[ ! -e "$kr_dir/.ohne-passwort" ]]; then
+    if [[ -n "$(ls -A "$kr_dir" 2>/dev/null)" ]]; then
+        alt="$HOME/.local/share/keyrings.alt-$(date +%Y%m%d-%H%M%S)"
+        mkdir -m 700 "$alt"
+        find "$kr_dir" -mindepth 1 -maxdepth 1 -exec mv -t "$alt" {} +
+        echo "Vorhandener Schlüsselbund mit Passwort nach $alt verschoben; kDrive fragt die Anmeldung neu ab."
+    fi
+    now="$(date +%s)"
+    (
+        umask 077
+        printf '[keyring]\ndisplay-name=Default keyring\nctime=%s\nmtime=%s\nlock-on-idle=false\nlock-after=false\n' "$now" "$now" >"$kr_dir/Default_keyring.keyring"
+        printf 'Default_keyring' >"$kr_dir/default"
+        : >"$kr_dir/.ohne-passwort"
+    )
 fi
-eval "$(gnome-keyring-daemon --unlock --components=secrets <"$kr_file" 2>/dev/null)"
 eval "$(gnome-keyring-daemon --start --components=secrets 2>/dev/null)"
 export GNOME_KEYRING_CONTROL
 
@@ -25,11 +37,12 @@ export BROWSER=firefox-esr
 xdg-settings set default-web-browser firefox-esr.desktop 2>/dev/null
 
 # --- kDrive überwachen -----------------------------------------------------------
+# kDrive läuft aus dem entpackten Ordner unter /tmp/kdrive-entpackt; daran wird es erkannt.
 # Nach einem Selbst-Update startet sich kDrive selbst neu; deshalb erst nach zwei
 # Prüfungen im Abstand von 20 Sekunden neu starten.
 misses=2
 while true; do
-    if pgrep -x kDrive >/dev/null; then
+    if pgrep -f /tmp/kdrive-entpackt/ >/dev/null; then
         misses=0
     else
         misses=$((misses + 1))
