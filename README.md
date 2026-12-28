@@ -55,10 +55,10 @@ Ein Rechtsklick auf den Hintergrund öffnet ein Menü: kDrive-Fenster, Einstellu
 ## Was man wissen sollte
 
 - **Schlüsselbund:** kDrive legt die Anmeldung im Gnome-Schlüsselbund ab. Damit beim Start niemand
-  ein Passwort eintippen muss, hat der Schlüsselbund im Container keines; sein Inhalt liegt
-  unverschlüsselt in `/config`. Wer `/config` lesen kann, kommt damit an die Anmeldung. Den Ordner
-  entsprechend schützen. Ein älterer Schlüsselbund mit Passwort wird beim Start nach
-  `/config/.local/share/keyrings.alt-…` verschoben.
+  ein Passwort eintippen muss, hat der Schlüsselbund im Container keines. Der Dienst arbeitet auf
+  Dateien im Container, weil er auf manchen Speicher-Dateisystemen abstürzt; eine Kopie liegt
+  unverschlüsselt in `/config/keyring`, damit die Anmeldung ein neues Image überlebt. Wer `/config`
+  lesen kann, kommt damit an die Anmeldung. Den Ordner entsprechend schützen.
 - **Oberfläche:** Die Verbindung zur Oberfläche ist nicht verschlüsselt und nur durch das
   VNC-Passwort geschützt. Den Port nicht ins Internet freigeben; von außen über VPN zugreifen.
 - **Viele Dateien:** kDrive überwacht den Ordner über inotify. Bei sehr großen Ordnern muss auf dem

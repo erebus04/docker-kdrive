@@ -1,0 +1,9 @@
+#!/bin/bash
+# Startet den Schlüsselbund-Dienst; D-Bus ruft dieses Skript auf, sobald kDrive ihn anfragt.
+#
+# Der Dienst legt seine Dateien im Container ab statt in /config: Beim Schreiben arbeitet er
+# mit harten Verknüpfungen, und auf manchen Speicher-Dateisystemen (etwa zusammengeführten
+# Pools) stürzt er dabei ab. kdrive-desktop kopiert die Dateien nach /config/keyring und
+# holt sie beim Start von dort zurück.
+export XDG_DATA_HOME=/tmp/kdrive-keyring
+exec /usr/bin/gnome-keyring-daemon --start --foreground --components=secrets

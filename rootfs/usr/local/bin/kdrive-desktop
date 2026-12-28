@@ -4,27 +4,44 @@ set -uo pipefail
 
 # --- Schlüsselbund ohne Rückfrage ---------------------------------------------------
 # kDrive legt die Anmeldung im Schlüsselbund ab. Damit beim Start niemand ein Passwort
-# eintippen muss, bekommt der Container einen Schlüsselbund ohne Passwort. Sein Inhalt
-# liegt damit unverschlüsselt in /config: Wer /config lesen kann, kommt an die Anmeldung.
-kr_dir="$HOME/.local/share/keyrings"
-mkdir -p "$kr_dir"
-chmod 700 "$kr_dir"
-if [[ ! -e "$kr_dir/.ohne-passwort" ]]; then
-    if [[ -n "$(ls -A "$kr_dir" 2>/dev/null)" ]]; then
-        alt="$HOME/.local/share/keyrings.alt-$(date +%Y%m%d-%H%M%S)"
-        mkdir -m 700 "$alt"
-        find "$kr_dir" -mindepth 1 -maxdepth 1 -exec mv -t "$alt" {} +
-        echo "Vorhandener Schlüsselbund mit Passwort nach $alt verschoben; kDrive fragt die Anmeldung neu ab."
-    fi
+# eintippen muss, hat der Schlüsselbund keines; sein Inhalt ist unverschlüsselt.
+# Der Dienst arbeitet auf Dateien im Container (siehe kdrive-keyring). Damit die Anmeldung
+# ein neues Image überlebt, liegt eine Kopie in /config/keyring: Sie wird beim Start
+# zurückgeholt und im Betrieb nachgeführt. Wer /config lesen kann, kommt an die Anmeldung.
+kr_lokal="/tmp/kdrive-keyring/keyrings"
+kr_sicherung="$HOME/keyring"
+mkdir -p "$kr_lokal" "$kr_sicherung"
+chmod 700 /tmp/kdrive-keyring "$kr_lokal" "$kr_sicherung"
+
+# schluesselbund_kopieren VON NACH: kopiert, was am Ziel fehlt oder an der Quelle neuer ist.
+schluesselbund_kopieren() {
+    local von="$1" nach="$2" f name
+    for f in "$von"/*.keyring "$von"/default; do
+        [[ -f "$f" ]] || continue
+        name="${f##*/}"
+        if [[ ! -f "$nach/$name" || "$f" -nt "$nach/$name" ]]; then
+            cp -p "$f" "$nach/.$name.neu" && mv -f "$nach/.$name.neu" "$nach/$name"
+        fi
+    done
+}
+
+schluesselbund_kopieren "$kr_sicherung" "$kr_lokal"
+if [[ ! -f "$kr_lokal/default" ]]; then
     now="$(date +%s)"
     (
         umask 077
-        printf '[keyring]\ndisplay-name=Default keyring\nctime=%s\nmtime=%s\nlock-on-idle=false\nlock-after=false\n' "$now" "$now" >"$kr_dir/Default_keyring.keyring"
-        printf 'Default_keyring' >"$kr_dir/default"
-        : >"$kr_dir/.ohne-passwort"
+        printf '[keyring]\ndisplay-name=Default keyring\nctime=%s\nmtime=%s\nlock-on-idle=false\nlock-after=false\n' "$now" "$now" >"$kr_lokal/Default_keyring.keyring"
+        printf 'Default_keyring' >"$kr_lokal/default"
     )
 fi
-# Den Schlüsselbund-Dienst startet D-Bus selbst, sobald kDrive ihn anfragt.
+# Im Betrieb alle zehn Sekunden nachführen und beim Stoppen den letzten Stand sichern.
+(
+    while true; do
+        sleep 10
+        schluesselbund_kopieren "$kr_lokal" "$kr_sicherung"
+    done
+) &
+trap 'schluesselbund_kopieren "$kr_lokal" "$kr_sicherung"; exit 0' TERM INT
 
 # --- Oberfläche ------------------------------------------------------------------
 xsetroot -solid '#20242c' 2>/dev/null

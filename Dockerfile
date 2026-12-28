@@ -20,10 +20,12 @@ RUN apt-get update \
  && sed -i -e 's/^# *de_DE.UTF-8 UTF-8/de_DE.UTF-8 UTF-8/' -e 's/^# *en_US.UTF-8 UTF-8/en_US.UTF-8 UTF-8/' /etc/locale.gen \
  && locale-gen \
  && ln -sf /usr/share/novnc/vnc.html /usr/share/novnc/index.html \
+ && grep -l gnome-keyring-daemon /usr/share/dbus-1/services/*.service \
+      | xargs -r sed -i 's|^Exec=.*|Exec=/usr/local/bin/kdrive-keyring|' \
  && rm -rf /var/lib/apt/lists/*
 
 COPY rootfs/ /
-RUN chmod 755 /usr/local/bin/entrypoint.sh /usr/local/bin/kdrive-session /usr/local/bin/kdrive-desktop /usr/local/bin/kdrive-app
+RUN chmod 755 /usr/local/bin/entrypoint.sh /usr/local/bin/kdrive-session /usr/local/bin/kdrive-desktop /usr/local/bin/kdrive-app /usr/local/bin/kdrive-keyring
 
 ENV PUID=500 \
     PGID=500 \
